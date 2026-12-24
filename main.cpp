@@ -2,7 +2,9 @@
 #include <GLFW/glfw3.h>
 #include <iostream>
 #include <vector>
+#include <cstddef> // For offsetof  which allow us get starting position of a member inside struct
 #include "Shader.h"
+#include "Particle.h"
 
 // This tiny function runs whenever you resize your window
 void framebuffer_size_callback(GLFWwindow* window, int width, int height) {
@@ -69,8 +71,8 @@ int main() {
 
 
 
-    // Generate the Vertices and Unique Indicies for our Cloth
-    std::vector<float> vertices;
+    // Generate the Vertices and Unique Indicies and add it to the particle struct for our Cloth
+    std::vector<Particle> particles;
     std::vector<unsigned> indices;
     int rows = 3;
     int cols = 2;
@@ -82,9 +84,13 @@ int main() {
     // Generate the Vertices
     for (int r = 0; r < rows; ++r) {
         for (int c = 0; c < cols; ++c) {
-            vertices.push_back(start_x + (cloth_span * (float(c) / (cols - 1))));
-            vertices.push_back(start_y + (cloth_span * (float(r) / (rows - 1))));
-            vertices.push_back(0.0f);
+            particles.push_back(
+                Particle(
+                    glm::vec3(start_x + (cloth_span * (float(c) / (cols - 1))),
+                        start_y + (cloth_span * (float(r) / (rows - 1))),
+                        0.0f)
+                )
+            );
         }
     }
     
@@ -117,12 +123,12 @@ int main() {
     glBindVertexArray(VAO);
 
     glBindBuffer(GL_ARRAY_BUFFER, VBO);
-    glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(float), vertices.data(), GL_STATIC_DRAW);
+    glBufferData(GL_ARRAY_BUFFER, particles.size() * sizeof(Particle), particles.data(), GL_STATIC_DRAW);
 
 
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, EBO);
     glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(unsigned int), indices.data(), GL_STATIC_DRAW);
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)0);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Particle), (void*)offsetof(Particle, position));
     glEnableVertexAttribArray(0);
 
     Shader ourShader("shader.vert", "shader.frag");
@@ -133,24 +139,47 @@ int main() {
 
     glEnable(GL_DEPTH_TEST);
     
+    float dt = 0.0016f;
+    // Pin the uper left one
+    particles[0].isPinned = true;
+    particles[(rows - 1) * cols].isPinned = true;
+
     // 5. THE GAME LOOP - Keep running until you hit the X button!
     while (!glfwWindowShouldClose(window)) {
         // Clear the screen with a beautiful neon turquoise color!
         glClearColor(0.1f, 0.6f, 0.6f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
+        for (auto& p : particles) {
+            if (p.isPinned) {
+                continue;
+            }
+            p.acceleration += glm::vec3(0.0f, -9.81f, 0.0f);
+            glm::vec3 temp = p.position;
+            p.position = p.position + (p.position - p.prevPosition) * 0.95f + (p.acceleration * dt * dt);
+            p.prevPosition = temp;
 
-        //draw triangle
+            p.acceleration = glm::vec3(0.0f);
+        }
+        
+        // 1st Set our VBO as buffer slot and then we copy the new positions from the CPU to the GPU
+        glBindBuffer(GL_ARRAY_BUFFER, VBO);
+        glBufferSubData(GL_ARRAY_BUFFER, 0, particles.size() * sizeof(Particle),particles.data());
+
+        // Bind our shader prgram
+        ourShader.use();
+
+        // Apply MVP Matrices
         ourShader.setMat4("model", model);
         ourShader.setMat4("view", view);
         ourShader.setMat4("projection", projection);
-        ourShader.use();
 
+        // Bind VAO and configure render mode
         glBindVertexArray(VAO);
-        glDrawElements(GL_TRIANGLES, indices.size(), GL_UNSIGNED_INT, 0);
         glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
-        // glDrawArrays(GL_TRIANGLES, 0, 6);
-        // close also if escape key precessed function
+        
+        // Last, we draw on the screen
+        glDrawElements(GL_TRIANGLES, indices.size(), GL_UNSIGNED_INT, 0);
         processInput(window);
 
         glfwPollEvents();
