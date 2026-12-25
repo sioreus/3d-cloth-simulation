@@ -32,6 +32,9 @@
     <ClInclude Include="Particle.h">
       <Filter>Source Files</Filter>
     </ClInclude>
+    <ClInclude Include="Constraint.h">
+      <Filter>Source Files</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <None Include="shader.frag" />

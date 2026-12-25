@@ -5,6 +5,7 @@
 #include <cstddef> // For offsetof  which allow us get starting position of a member inside struct
 #include "Shader.h"
 #include "Particle.h"
+#include "Constraint.h"
 
 // This tiny function runs whenever you resize your window
 void framebuffer_size_callback(GLFWwindow* window, int width, int height) {
@@ -30,7 +31,7 @@ int main() {
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
 
     // 3. Create the physical window object
-    GLFWwindow* window = glfwCreateWindow(800, 600, "Smol Animal Window!", NULL, NULL);
+    GLFWwindow* window = glfwCreateWindow(800, 600, "Small Graphics Window!", NULL, NULL);
     if (window == NULL) {
         std::cout << "Failed to create GLFW window" << std::endl;
         glfwTerminate();
@@ -74,8 +75,8 @@ int main() {
     // Generate the Vertices and Unique Indicies and add it to the particle struct for our Cloth
     std::vector<Particle> particles;
     std::vector<unsigned> indices;
-    int rows = 3;
-    int cols = 2;
+    int rows = 21;
+    int cols = 27;
     
     float start_x = -0.5f;
     float start_y = -0.5f;
@@ -114,6 +115,24 @@ int main() {
         }
     }
 
+    // Generate the Constraints
+    std::vector<Constraint> constraints;
+    float constraintStiffness = 0.9f;
+    for (int r = 0; r < rows; ++r) {
+        for (int c = 0; c < cols; ++c) {
+
+            // Structural Constraints, right and bottom constraint
+            if (c < cols - 1) {
+                constraints.push_back(Constraint((r * cols) + c, (r * cols) + c + 1, particles, constraintStiffness));
+            }
+            if (r < rows - 1) {
+                constraints.push_back(Constraint((r * cols) + c, ((r + 1) * cols) + c, particles, constraintStiffness));
+            }
+
+        }
+    }
+
+
     unsigned int VAO, VBO, EBO;
 
     glGenVertexArrays(1, &VAO);
@@ -123,7 +142,7 @@ int main() {
     glBindVertexArray(VAO);
 
     glBindBuffer(GL_ARRAY_BUFFER, VBO);
-    glBufferData(GL_ARRAY_BUFFER, particles.size() * sizeof(Particle), particles.data(), GL_STATIC_DRAW);
+    glBufferData(GL_ARRAY_BUFFER, particles.size() * sizeof(Particle), particles.data(), GL_DYNAMIC_DRAW);
 
 
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, EBO);
@@ -142,7 +161,8 @@ int main() {
     float dt = 0.0016f;
     // Pin the uper left one
     particles[0].isPinned = true;
-    particles[(rows - 1) * cols].isPinned = true;
+    // particles[(rows - 1) * cols].isPinned = true;
+    particles[(cols - 1)].isPinned = true;
 
     // 5. THE GAME LOOP - Keep running until you hit the X button!
     while (!glfwWindowShouldClose(window)) {
@@ -150,6 +170,7 @@ int main() {
         glClearColor(0.1f, 0.6f, 0.6f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
+        // Update Particles using verlet integration, velocity given by p_position - p.prevPosition
         for (auto& p : particles) {
             if (p.isPinned) {
                 continue;
@@ -162,6 +183,34 @@ int main() {
             p.acceleration = glm::vec3(0.0f);
         }
         
+        // Constraint correction
+        int constraintIterations = 2;
+        for (int i = 0; i < constraintIterations; ++i) {
+            for (auto& c : constraints) {
+                // Get the Difference Vector and the Magnitude
+                
+                Particle& particle_1 = particles[c.point_1];
+                Particle& particle_2 = particles[c.point_2];
+                glm::vec3 delta = particle_2.position - particle_1.position;
+                float delta_length = glm::length(delta);
+
+                if (delta_length <= 0.0001f) {
+                    continue;
+                }
+                // Correct it proportionally so if distance is larger than original we move each vector closer, otherwise each apart
+                glm::vec3 correction = 0.5f * ((delta_length - c.restLength) / delta_length) * delta * c.stiffness;
+                if (!particle_1.isPinned) {
+                    particle_1.position += correction;
+                }
+
+                if (!particle_2.isPinned) {
+                    particle_2.position -= correction;
+                }
+                
+
+            }
+        }
+
         // 1st Set our VBO as buffer slot and then we copy the new positions from the CPU to the GPU
         glBindBuffer(GL_ARRAY_BUFFER, VBO);
         glBufferSubData(GL_ARRAY_BUFFER, 0, particles.size() * sizeof(Particle),particles.data());

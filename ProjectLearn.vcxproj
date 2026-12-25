@@ -136,6 +136,7 @@
     <ClCompile Include="Shader.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Constraint.h" />
     <ClInclude Include="Particle.h" />
     <ClInclude Include="Shader.h" />
   </ItemGroup>
