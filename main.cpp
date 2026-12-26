@@ -78,9 +78,9 @@ int main() {
     int rows = 21;
     int cols = 27;
     
-    float start_x = -0.5f;
-    float start_y = -0.5f;
-    float cloth_span = 1.0f;
+    float start_x = -0.2f;
+    float start_y = -0.2f;
+    float cloth_span = 1.1f;
 
     // Generate the Vertices
     for (int r = 0; r < rows; ++r) {
@@ -129,6 +129,29 @@ int main() {
                 constraints.push_back(Constraint((r * cols) + c, ((r + 1) * cols) + c, particles, constraintStiffness));
             }
 
+            
+            // Shear Constraints, diagonal left and diagonal right
+            float shearStiffness = 0.05f * constraintStiffness;
+            if (r < rows - 1) {
+                if (c > 0) {
+                    constraints.push_back(Constraint((r * cols) + c, ((r + 1) * cols) + c - 1, particles, shearStiffness));
+                }
+
+                if (c < cols - 1) {
+                    constraints.push_back(Constraint((r * cols) + c, ((r + 1) * cols) + c + 1, particles, shearStiffness));
+                }
+            }
+
+            // Bending Constraints, gaps of 2
+            float bendingStiffness = 0.02f * constraintStiffness;
+            if (c < cols - 2) {
+                constraints.push_back(Constraint((r * cols) + c, (r * cols) + c + 2, particles, bendingStiffness));
+            }
+            if (r < rows - 2) {
+                constraints.push_back(Constraint((r * cols) + c, ((r + 2) * cols) + c, particles, bendingStiffness));
+            }
+
+
         }
     }
 
@@ -152,17 +175,21 @@ int main() {
 
     Shader ourShader("shader.vert", "shader.frag");
     glm::mat4 model = glm::mat4(1.0f);
-    glm::mat4 view = glm::lookAt(glm::vec3(3.0f, 3.0f, 3.0f), glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+    glm::mat4 view = glm::lookAt(glm::vec3(3.0f, 1.0f, 3.0f), glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
     glm::mat4 projection = glm::perspective(glm::radians(45.0f), 800.0f / 600.f, 0.1f, 100.0f);
 
 
     glEnable(GL_DEPTH_TEST);
     
-    float dt = 0.0016f;
+    float dt = 1.0f / 150.0f;
     // Pin the uper left one
-    particles[0].isPinned = true;
-    // particles[(rows - 1) * cols].isPinned = true;
-    particles[(cols - 1)].isPinned = true;
+    particles[0].inverseMass = 0.0f;
+    // particles[2].inverseMass = 0.0f;
+    // particles[(rows - 1) * cols].inverseMass = 0.0f;
+    // particles[((rows - 1) * cols) + cols - 1].isPinned = true;
+    // particles[(cols - 1) - 2].inverseMass = 0.0f;
+    // particles[(cols - 1)].inverseMass = 0.0f;
+    
 
     // 5. THE GAME LOOP - Keep running until you hit the X button!
     while (!glfwWindowShouldClose(window)) {
@@ -170,12 +197,14 @@ int main() {
         glClearColor(0.1f, 0.6f, 0.6f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
+        // Add Varying wind based on time
+        float time = float(glfwGetTime());
         // Update Particles using verlet integration, velocity given by p_position - p.prevPosition
         for (auto& p : particles) {
-            if (p.isPinned) {
+            if (p.inverseMass == 0.0f) {
                 continue;
             }
-            p.acceleration += glm::vec3(0.0f, -9.81f, 0.0f);
+            p.acceleration += glm::vec3(2.3f * std::sin(time * 0.3f) + std::cos(time), -9.81f, 1.3f * std::sin(time) + 2.0 * std::cos(2.1f * time));
             glm::vec3 temp = p.position;
             p.position = p.position + (p.position - p.prevPosition) * 0.95f + (p.acceleration * dt * dt);
             p.prevPosition = temp;
@@ -184,7 +213,7 @@ int main() {
         }
         
         // Constraint correction
-        int constraintIterations = 2;
+        int constraintIterations = 5;
         for (int i = 0; i < constraintIterations; ++i) {
             for (auto& c : constraints) {
                 // Get the Difference Vector and the Magnitude
@@ -192,20 +221,19 @@ int main() {
                 Particle& particle_1 = particles[c.point_1];
                 Particle& particle_2 = particles[c.point_2];
                 glm::vec3 delta = particle_2.position - particle_1.position;
-                float delta_length = glm::length(delta);
 
-                if (delta_length <= 0.0001f) {
+                float delta_length = glm::length(delta);
+                float totalWeight = particle_1.inverseMass + particle_2.inverseMass;
+
+                if ((delta_length <= 1e-6f) || (totalWeight == 0.0f)) {
                     continue;
                 }
                 // Correct it proportionally so if distance is larger than original we move each vector closer, otherwise each apart
                 glm::vec3 correction = 0.5f * ((delta_length - c.restLength) / delta_length) * delta * c.stiffness;
-                if (!particle_1.isPinned) {
-                    particle_1.position += correction;
-                }
 
-                if (!particle_2.isPinned) {
-                    particle_2.position -= correction;
-                }
+                // Inverse Mass update it equally 50% each if one is not pinned otherwise 100%
+                particle_1.position += correction * (particle_1.inverseMass / totalWeight);
+                particle_2.position -= correction * (particle_2.inverseMass / totalWeight);
                 
 
             }
