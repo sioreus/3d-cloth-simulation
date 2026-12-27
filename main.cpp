@@ -82,7 +82,7 @@ int main() {
     float start_y = -0.2f;
     float cloth_span = 1.1f;
 
-    // Generate the Vertices
+    // Generate the Vertices 
     for (int r = 0; r < rows; ++r) {
         for (int c = 0; c < cols; ++c) {
             particles.push_back(
@@ -117,7 +117,7 @@ int main() {
 
     // Generate the Constraints
     std::vector<Constraint> constraints;
-    float constraintStiffness = 0.9f;
+    float constraintStiffness = 0.95f;
     for (int r = 0; r < rows; ++r) {
         for (int c = 0; c < cols; ++c) {
 
@@ -131,7 +131,7 @@ int main() {
 
             
             // Shear Constraints, diagonal left and diagonal right
-            float shearStiffness = 0.05f * constraintStiffness;
+            float shearStiffness = 0.02f * constraintStiffness;
             if (r < rows - 1) {
                 if (c > 0) {
                     constraints.push_back(Constraint((r * cols) + c, ((r + 1) * cols) + c - 1, particles, shearStiffness));
@@ -175,7 +175,7 @@ int main() {
 
     Shader ourShader("shader.vert", "shader.frag");
     glm::mat4 model = glm::mat4(1.0f);
-    glm::mat4 view = glm::lookAt(glm::vec3(3.0f, 1.0f, 3.0f), glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+    glm::mat4 view = glm::lookAt(glm::vec3(3.0f, -0.2f, 3.0f), glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
     glm::mat4 projection = glm::perspective(glm::radians(45.0f), 800.0f / 600.f, 0.1f, 100.0f);
 
 
@@ -184,11 +184,12 @@ int main() {
     float dt = 1.0f / 150.0f;
     // Pin the uper left one
     particles[0].inverseMass = 0.0f;
-    // particles[2].inverseMass = 0.0f;
+    particles[cols - 1].inverseMass = 0.0f;
     // particles[(rows - 1) * cols].inverseMass = 0.0f;
-    // particles[((rows - 1) * cols) + cols - 1].isPinned = true;
+
     // particles[(cols - 1) - 2].inverseMass = 0.0f;
     // particles[(cols - 1)].inverseMass = 0.0f;
+    
     
 
     // 5. THE GAME LOOP - Keep running until you hit the X button!
@@ -199,14 +200,67 @@ int main() {
 
         // Add Varying wind based on time
         float time = float(glfwGetTime());
+        glm::vec3 windForce = glm::vec3(260.0f + 300.0f * std::sin(2.3f * time), 20.0f * std::sin(1.7f * time), 120.0f + 300.0f * std::cos(1.2f * time));
+        // Reset the Surface Normals before calculating
+        for (auto& p : particles) {
+            p.surfaceNormal = glm::vec3(0.0f);
+        }
+
+        // Caculate Surface Normals for proportional wind and lighting [A B] [C D] where [A B] top 2, [C D] bottom 2
+        for (int r = 0; r < rows - 1; ++r) {
+            for (int c = 0; c < cols - 1; ++c) {
+                int index_A = (r * cols) + c;
+                int index_B = (r * cols) + c + 1;
+                int index_C = ((r + 1) * cols) + c;
+                int index_D = ((r + 1) * cols) + c + 1;
+                glm::vec3 position_A = particles[index_A].position;
+                glm::vec3 position_B = particles[index_B].position;
+                glm::vec3 position_C = particles[index_C].position;
+                glm::vec3 position_D = particles[index_D].position;
+                
+                glm::vec3 cross_ABC = glm::cross(position_A - position_B, position_C - position_A);
+                glm::vec3 cross_BCD = glm::cross(position_D - position_C, position_B - position_D);
+
+                float cross_ABC_length = glm::length(cross_ABC);
+
+                if (cross_ABC_length > 1e-6f) {
+                    glm::vec3 normal_ABC = cross_ABC / cross_ABC_length;
+                    float area_ABC = 0.5f * cross_ABC_length;
+                    glm::vec3 vertexForce_ABC = area_ABC * glm::dot(normal_ABC, windForce) * (normal_ABC / 3.0f);
+                    for (int index : {index_A, index_B, index_C}) {
+                        particles[index].surfaceNormal += normal_ABC;
+                        particles[index].acceleration += vertexForce_ABC * particles[index].inverseMass;
+                    }
+                }
+
+                float cross_BCD_length = glm::length(cross_BCD);
+                
+                if (cross_BCD_length > 1e-6f) {
+                    glm::vec3 normal_BCD = cross_BCD / cross_BCD_length;
+                    float area_BCD = 0.5 * cross_BCD_length;
+                    glm::vec3 vertexForce_BCD = area_BCD * glm::dot(normal_BCD, windForce) * (normal_BCD / 3.0f);
+                    for (int index : {index_B, index_C, index_D}) {
+                        particles[index].surfaceNormal += normal_BCD;
+                        particles[index].acceleration += vertexForce_BCD * particles[index].inverseMass;
+                    }
+                }
+                
+
+            }
+        }
+
         // Update Particles using verlet integration, velocity given by p_position - p.prevPosition
         for (auto& p : particles) {
+
+            // Normalize Surface Normal For lighting
+
             if (p.inverseMass == 0.0f) {
+                p.acceleration = glm::vec3(0.0f);
                 continue;
             }
-            p.acceleration += glm::vec3(2.3f * std::sin(time * 0.3f) + std::cos(time), -9.81f, 1.3f * std::sin(time) + 2.0 * std::cos(2.1f * time));
+            p.acceleration += glm::vec3(0.0f, -9.81f, 0.0f);
             glm::vec3 temp = p.position;
-            p.position = p.position + (p.position - p.prevPosition) * 0.95f + (p.acceleration * dt * dt);
+            p.position = p.position + (p.position - p.prevPosition) * 0.98f + (p.acceleration * dt * dt);
             p.prevPosition = temp;
 
             p.acceleration = glm::vec3(0.0f);
