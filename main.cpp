@@ -253,6 +253,9 @@ int main() {
         for (auto& p : particles) {
 
             // Normalize Surface Normal For lighting
+            if (glm::dot(p.surfaceNormal, p.surfaceNormal) > 1e-6f) {
+                p.surfaceNormal = glm::normalize(p.surfaceNormal);
+            }
 
             if (p.inverseMass == 0.0f) {
                 p.acceleration = glm::vec3(0.0f);
