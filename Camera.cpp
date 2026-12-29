@@ -2,4 +2,6 @@
 
 Camera::Camera() {};
 
-void updateCameraVectors() {};
+
+
+void Camera::updateCameraVectors() {};

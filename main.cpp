@@ -7,7 +7,7 @@
 #include "Particle.h"
 #include "Constraint.h"
 
-// This tiny function runs whenever you resize your window
+// function runs whenever you resize your window
 void framebuffer_size_callback(GLFWwindow* window, int width, int height) {
     glViewport(0, 0, width, height);
 }
@@ -19,18 +19,18 @@ void processInput(GLFWwindow* window) {
 }
 
 int main() {
-    // 1. Initialize GLFW so it can open windows
+    // Initialize GLFW so it can open windows
     if (!glfwInit()) {
         std::cout << "Failed to initialize GLFW" << std::endl;
         return -1;
     }
 
-    // 2. Tell your Intel i5 chip to use OpenGL 3.3 Core Profile
+    // Tell to use OpenGL 3.3 Core Profile
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
 
-    // 3. Create the physical window object
+    // Create the physical window object
     GLFWwindow* window = glfwCreateWindow(800, 600, "Small Graphics Window!", NULL, NULL);
     if (window == NULL) {
         std::cout << "Failed to create GLFW window" << std::endl;
@@ -40,47 +40,21 @@ int main() {
     glfwMakeContextCurrent(window);
     glfwSetFramebufferSizeCallback(window, framebuffer_size_callback);
 
-    // 4. Tell GLAD to hunt down and map your laptop's OpenGL functions
+    // Tell GLAD to hunt down and map laptop's OpenGL functions
     if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress)) {
         std::cout << "Failed to initialize GLAD" << std::endl;
         return -1;
     }
 
-
-    // Vertex coordinates
-    //float vertices[] = {
-    //    -0.5f, -0.5f, 0.0f,
-    //    0.5f, -0.5f, 0.0f,
-    //    0.0f, 0.5f, 0.0f,
-    //    0.5f, -0.5f, 0.0f,
-    //    1.5f, -0.5f, 0.0f,
-    //    1.0f, 0.5f, 0.0f
-    //};
-
-    //// Setup VAO and bind it
-    //unsigned int VAO, VBO, EBO;
-    //glGenVertexArrays(1, &VAO);
-
-    //glGenBuffers(1, &VBO);
-
-    //glBindVertexArray(VAO);
-    //glBindBuffer(GL_ARRAY_BUFFER, VBO);
-    //glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
-
-    //glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)0);
-    //glEnableVertexAttribArray(0);
-
-
-
     // Generate the Vertices and Unique Indicies and add it to the particle struct for our Cloth
     std::vector<Particle> particles;
     std::vector<unsigned> indices;
-    int rows = 21;
-    int cols = 27;
+    int rows = 15;
+    int cols = 20;
     
-    float start_x = -0.2f;
-    float start_y = -0.2f;
-    float cloth_span = 1.1f;
+    float start_x = -0.4f;
+    float start_y = -0.4f;
+    float cloth_span = 2.0f;
 
     // Generate the Vertices 
     for (int r = 0; r < rows; ++r) {
@@ -104,20 +78,20 @@ int main() {
             unsigned int bottom_right = bottom_left + 1;
 
             // First Triangle Top
-            indices.push_back(top_left);
-            indices.push_back(top_right);
             indices.push_back(bottom_left);
+            indices.push_back(top_right);
+            indices.push_back(top_left);
 
-            // Second Triangle on Bottom
+            // Second Triangle on Bottom, make sure both are same order counter clockwise as it determine front facing ooengl uses right hand rule CCW is front facing CW is back facing
             indices.push_back(bottom_left);
             indices.push_back(bottom_right);
             indices.push_back(top_right);
         }
     }
-
+    
     // Generate the Constraints
     std::vector<Constraint> constraints;
-    float constraintStiffness = 0.95f;
+    float constraintStiffness = 0.96f;
     for (int r = 0; r < rows; ++r) {
         for (int c = 0; c < cols; ++c) {
 
@@ -131,7 +105,7 @@ int main() {
 
             
             // Shear Constraints, diagonal left and diagonal right
-            float shearStiffness = 0.02f * constraintStiffness;
+            float shearStiffness = 0.1f * constraintStiffness;
             if (r < rows - 1) {
                 if (c > 0) {
                     constraints.push_back(Constraint((r * cols) + c, ((r + 1) * cols) + c - 1, particles, shearStiffness));
@@ -143,7 +117,7 @@ int main() {
             }
 
             // Bending Constraints, gaps of 2
-            float bendingStiffness = 0.02f * constraintStiffness;
+            float bendingStiffness = 0.1f * constraintStiffness;
             if (c < cols - 2) {
                 constraints.push_back(Constraint((r * cols) + c, (r * cols) + c + 2, particles, bendingStiffness));
             }
@@ -173,34 +147,40 @@ int main() {
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Particle), (void*)offsetof(Particle, position));
     glEnableVertexAttribArray(0);
 
+    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(Particle), (void*)offsetof(Particle, surfaceNormal));
+    glEnableVertexAttribArray(1);
+
     Shader ourShader("shader.vert", "shader.frag");
     glm::mat4 model = glm::mat4(1.0f);
-    glm::mat4 view = glm::lookAt(glm::vec3(3.0f, -0.2f, 3.0f), glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
-    glm::mat4 projection = glm::perspective(glm::radians(45.0f), 800.0f / 600.f, 0.1f, 100.0f);
+    glm::mat4 view = glm::lookAt(glm::vec3(1.5f, 1.5f, 2.1f), glm::vec3(start_x + (0.5f * cloth_span), start_y + (0.5f * cloth_span), 0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+    glm::mat4 projection = glm::perspective(glm::radians(70.0f), 800.0f / 600.f, 0.1f, 100.0f);
 
+    ourShader.use();
+    // Apply Uniform vectors Lighting
+    ourShader.setVec3("lightPos", glm::vec3(2.0f, 1.5f, 2.1f));
+    ourShader.setVec3("viewPos", glm::vec3(1.5f, 1.5f, 2.1f));
+    ourShader.setVec3("clothColor", glm::vec3(1.0f, 0.2f, 0.5f));
+    // Apply MVP Matrices
+    ourShader.setMat4("model", model);
+    ourShader.setMat4("view", view);
+    ourShader.setMat4("projection", projection);
 
     glEnable(GL_DEPTH_TEST);
     
     float dt = 1.0f / 150.0f;
-    // Pin the uper left one
-    particles[0].inverseMass = 0.0f;
-    particles[cols - 1].inverseMass = 0.0f;
-    // particles[(rows - 1) * cols].inverseMass = 0.0f;
 
-    // particles[(cols - 1) - 2].inverseMass = 0.0f;
-    // particles[(cols - 1)].inverseMass = 0.0f;
-    
-    
+    particles[((rows - 1) * (cols))].inverseMass = 0.0f;
+    particles[((rows - 1) * cols) + cols - 1].inverseMass = 0.0f;
 
-    // 5. THE GAME LOOP - Keep running until you hit the X button!
+    // Render loop - Keep running until you hit the X button
     while (!glfwWindowShouldClose(window)) {
-        // Clear the screen with a beautiful neon turquoise color!
+        // Clear the screen with neon turquoise color
         glClearColor(0.1f, 0.6f, 0.6f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
         // Add Varying wind based on time
         float time = float(glfwGetTime());
-        glm::vec3 windForce = glm::vec3(260.0f + 300.0f * std::sin(2.3f * time), 20.0f * std::sin(1.7f * time), 120.0f + 300.0f * std::cos(1.2f * time));
+        glm::vec3 windForce = glm::vec3(120.0f * std::cos(1.7f * time) + 140.0f * std::sin(2.3f * time), 60.0f * std::sin(1.7f * time), 120.0f * std::sin(4.6f *time) + 160.0f * std::cos(1.2f * time));
         // Reset the Surface Normals before calculating
         for (auto& p : particles) {
             p.surfaceNormal = glm::vec3(0.0f);
@@ -298,19 +278,14 @@ int main() {
 
         // 1st Set our VBO as buffer slot and then we copy the new positions from the CPU to the GPU
         glBindBuffer(GL_ARRAY_BUFFER, VBO);
-        glBufferSubData(GL_ARRAY_BUFFER, 0, particles.size() * sizeof(Particle),particles.data());
+        glBufferSubData(GL_ARRAY_BUFFER, 0, particles.size() * sizeof(Particle), particles.data());
 
         // Bind our shader prgram
         ourShader.use();
 
-        // Apply MVP Matrices
-        ourShader.setMat4("model", model);
-        ourShader.setMat4("view", view);
-        ourShader.setMat4("projection", projection);
-
         // Bind VAO and configure render mode
         glBindVertexArray(VAO);
-        glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
+        // glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
         
         // Last, we draw on the screen
         glDrawElements(GL_TRIANGLES, indices.size(), GL_UNSIGNED_INT, 0);
@@ -323,7 +298,7 @@ int main() {
         
     }
 
-    // 6. Clean up everything when the window closes
+    // Clean up everything when the window closes
     glfwTerminate();
     return 0;
 }

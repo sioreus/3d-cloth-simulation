@@ -12,8 +12,8 @@ public:
 	glm::vec3 cameraFront = glm::vec3(1.0f, -1.0f, 0.0f);
 	glm::vec3 cameraRight = glm::normalize(glm::cross(cameraFront, worldUp));
 	
-	float cameraPitch = 1.0f;
-	float cameraYaw = 0.0f;
+	float cameraPitch = 0.0f;
+	float cameraYaw = -90.0f;
 
 	float mouseSensitivity = 10.0f;
 	float cameraMovementSpeed = 15.0f;
@@ -22,5 +22,5 @@ public:
 	Camera();
 
 private:
-	void updatedCameraVectors();
+	void updateCameraVectors();
 };
