@@ -18,7 +18,7 @@ void main() {
 	}
 
 	// Ambient lighting
-	vec3 ambient = 0.2 * clothColor;
+	vec3 ambient = 0.45 * clothColor;
 
 	// Diffuse Lighting
 	vec3 lightDir = normalize(lightPos - FragPos);
