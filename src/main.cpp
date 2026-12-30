@@ -147,7 +147,7 @@ int main() {
 	glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(Particle), (void*)offsetof(Particle, surfaceNormal));
 	glEnableVertexAttribArray(1);
 
-	Shader ourShader("shader.vert", "shader.frag");
+	Shader ourShader("src/shader.vert", "src/shader.frag");
 	glm::vec3 cameraPos = glm::vec3(2.9f, 1.2f, 1.9f);
 	glm::mat4 model = glm::mat4(1.0f);
 	glm::mat4 view = glm::lookAt(cameraPos, glm::vec3(start_x + (0.5f * cloth_span), start_y + (0.5f * cloth_span), 0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
